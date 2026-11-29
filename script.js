@@ -72,23 +72,35 @@ function validarClave() {
 // NAVEGACIÓN ENTRE PESTAÑAS
 // ======================================
 
+// ======================================
+// NAVEGACIÓN ENTRE PESTAÑAS
+// ======================================
+
+const CLAVE_RESUMEN = "609457533";   // cámbiala por la tuya
+let resumenDesbloqueado = false;
+
 function cambiarVista(vista) {
-  const mostrarHistorial = vista === "historial";
-
-  $("vistaCuadre").hidden = mostrarHistorial;
-  $("vistaHistorial").hidden = !mostrarHistorial;
-
-  $("btnNuevoCuadre").classList.toggle("activa", !mostrarHistorial);
-  $("btnHistorial").classList.toggle("activa", mostrarHistorial);
-
-  if (mostrarHistorial) {
-    cargarHistorial2M();
+  // El resumen pide contraseña cada vez que se entra
+  if (vista === "resumen" && !resumenDesbloqueado) {
+    pedirClaveResumen();
+    return;
   }
 
-  window.scrollTo({
-    top: 0,
-    behavior: "smooth"
-  });
+  // Al salir del resumen se vuelve a bloquear
+  if (vista !== "resumen") resumenDesbloqueado = false;
+
+  $("vistaCuadre").hidden = vista !== "cuadre";
+  $("vistaHistorial").hidden = vista !== "historial";
+  $("vistaResumen").hidden = vista !== "resumen";
+
+  $("btnNuevoCuadre").classList.toggle("activa", vista === "cuadre");
+  $("btnHistorial").classList.toggle("activa", vista === "historial");
+  $("btnResumen").classList.toggle("activa", vista === "resumen");
+
+  if (vista === "historial") cargarHistorial2M();
+  if (vista === "resumen") cargarResumen();
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 const CLAVE_BORRADOR = "2mTelecom_borradorCuadre_v1";
@@ -129,10 +141,11 @@ function guardarBorrador() {
     const datos = {};
 
     document.querySelectorAll("input, select, textarea").forEach(campo => {
-      if (campo.id && campo.id !== "claveInput") datos[campo.id] = campo.value;
+    if (campo.id && campo.id !== "claveInput" && campo.id !== "fecha") datos[campo.id] = campo.value;
     });
 
     datos.celulares = obtenerCelulares();
+    datos.caeq = obtenerCaeq();
 
     localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(datos));
   } catch (error) {
@@ -154,7 +167,7 @@ function restaurarBorrador() {
     const datos = JSON.parse(guardado);
 
     document.querySelectorAll("input, select, textarea").forEach(campo => {
-      if (campo.id && Object.hasOwn(datos, campo.id)) {
+    if (campo.id && campo.id !== "fecha" && Object.hasOwn(datos, campo.id)) {
         campo.value = datos[campo.id];
       }
     });
@@ -164,6 +177,14 @@ function restaurarBorrador() {
 
       datos.celulares.forEach(c => {
         agregarCelular(c.modelo, c.precio, c.cantidad);
+      });
+    }
+
+    if (Array.isArray(datos.caeq) && $("filasCaeq")) {
+      $("filasCaeq").replaceChildren();
+
+      datos.caeq.forEach(c => {
+        agregarCaeq(c.nombre, c.monto || "");
       });
     }
 
@@ -306,6 +327,57 @@ function calcularChips() {
 }
 
 // =====================================================
+// EQUIPOS CAEQ (solo se registra, no se mezcla con chips)
+// =====================================================
+
+function agregarCaeq(nombre = "", monto = "") {
+  const contenedor = $("filasCaeq");
+  if (!contenedor) return null;
+
+  const fila = document.createElement("div");
+  fila.className = "caeq-fila";
+
+  fila.innerHTML = `
+    <span class="caeq-etiqueta">CAEQ (S/)</span>
+    <input class="caeq-nombre" type="text" placeholder="Equipo">
+    <input class="caeq-monto" type="number" min="0" step="0.01" placeholder="S/">
+    <button type="button" class="button light cel-eliminar caeq-eliminar" aria-label="Quitar equipo">×</button>
+  `;
+
+  fila.querySelector(".caeq-nombre").value = nombre;
+  fila.querySelector(".caeq-monto").value = monto;
+
+  fila.querySelectorAll("input").forEach(input => {
+    input.addEventListener("input", calcularCaeq);
+  });
+
+  fila.querySelector(".caeq-eliminar").addEventListener("click", () => {
+    fila.remove();
+    calcularCaeq();
+  });
+
+  contenedor.appendChild(fila);
+  calcularCaeq();
+  return fila;
+}
+
+function obtenerCaeq() {
+  return [...document.querySelectorAll("#filasCaeq .caeq-fila")].map(fila => ({
+    nombre: fila.querySelector(".caeq-nombre")?.value.trim() || "",
+    monto: Number(fila.querySelector(".caeq-monto")?.value || 0)
+  }));
+}
+
+function totalCaeq() {
+  return obtenerCaeq().reduce((suma, c) => suma + c.monto, 0);
+}
+
+function calcularCaeq() {
+  mostrar("resEfectivoCaeq", dinero(totalCaeq()));
+  programarBorrador();
+}
+
+// =====================================================
 // CELULARES
 // =====================================================
 
@@ -400,19 +472,19 @@ async function cargarSaldosIniciales() {
       throw new Error(respuesta.mensaje || "No se pudieron consultar los saldos.");
     }
 
-        if (respuesta.encontrado) {
+    if (respuesta.encontrado) {
       poner("efectivoInicial", respuesta.efectivoInicial);
       poner("bolsaInicial", respuesta.bolsaInicial);
       poner("recargasInicial", respuesta.recargasInicial);
 
-      bloquearSaldosIniciales(true);   // NUEVO
+      bloquearSaldosIniciales(true);
 
       calcular();
       guardarBorrador();
 
       console.log("Saldos copiados del día:", respuesta.fechaAnterior);
     } else {
-      bloquearSaldosIniciales(false);  // NUEVO
+      bloquearSaldosIniciales(false);
       console.log("No se encontró un cuadre anterior para la fecha elegida.");
     }
   } catch (error) {
@@ -425,8 +497,80 @@ async function cargarSaldosIniciales() {
 // =====================================================
 // GUARDAR CUADRE EN GOOGLE SHEETS
 // =====================================================
+// =====================================================
+// FECHA DUPLICADA + LIMPIAR DESPUÉS DE GUARDAR
+// =====================================================
+
+function preguntarDuplicado(cantidad) {
+  return new Promise(resolve => {
+    const modal = $("modalDuplicado");
+
+    $("textoDuplicado").textContent = cantidad > 1
+      ? `Hay ${cantidad} cuadres guardados con esta fecha. ¿Qué quieres hacer?`
+      : "Ya hay un cuadre guardado con esta fecha. ¿Qué quieres hacer?";
+
+    const cerrar = decision => {
+      modal.hidden = true;
+      resolve(decision);
+    };
+
+    $("dupReemplazar").onclick = () => cerrar("reemplazar");
+    $("dupGuardar").onclick = () => cerrar("nuevo");
+    $("dupCancelar").onclick = () => cerrar("cancelar");
+
+    modal.hidden = false;
+  });
+}
+
+function limpiarFormulario() {
+  document.querySelectorAll("input").forEach(campo => {
+    if (campo.id === "claveInput" || campo.type === "date") return;
+    campo.value = campo.type === "text" ? "" : 0;
+  });
+
+  poner("fecha", fechaDeHoy());
+
+  $("filasCelulares")?.replaceChildren();
+  agregarCelular();
+  $("filasCaeq")?.replaceChildren();
+
+  calcular();
+  calcularChips();
+  calcularCaeq();
+  calcularDesgloseEfectivo(false);
+
+  bloquearSaldosIniciales(false);
+  cargarSaldosIniciales();
+}
 
 async function guardarCuadre() {
+  const boton = $("guardar");
+  if (boton) boton.disabled = true;
+
+  let reemplazar = false;
+
+  try {
+    const fecha = $("fecha")?.value || fechaDeHoy();
+    const r = await solicitarJSONP({ accion: "existeFecha", fecha });
+
+    if (r && r.ok && r.existe) {
+      const decision = await preguntarDuplicado(r.cantidad);
+
+      if (decision === "cancelar") {
+        if (boton) boton.disabled = false;
+        return;
+      }
+
+      reemplazar = decision === "reemplazar";
+    }
+  } catch (error) {
+    console.warn("No se pudo verificar si la fecha ya existe", error);
+  }
+
+  await enviarCuadre(reemplazar);
+}
+
+async function enviarCuadre(reemplazar = false) {
   const boton = $("guardar");
   if (boton) boton.disabled = true;
 
@@ -448,8 +592,12 @@ async function guardarCuadre() {
     (suma, c) => suma + c.precio * c.cantidad, 0
   );
 
+  const listaCaeq = obtenerCaeq().filter(c => c.nombre || c.monto);
+  const sumaCaeq = listaCaeq.reduce((suma, c) => suma + c.monto, 0);
+
   const payload = {
     accion: "guardar",
+    reemplazar: reemplazar,
     fecha: $("fecha")?.value || fechaDeHoy(),
 
     efectivoInicial: numero("efectivoInicial"),
@@ -484,6 +632,11 @@ async function guardarCuadre() {
     totalCelulares,
     efectivoCelulares: totalCelulares - numero("yapeCelulares"),
 
+    productoCaeq: listaCaeq
+      .map(c => (c.nombre || "Equipo") + " S/" + c.monto)
+      .join(" + "),
+    totalCaeq: sumaCaeq,
+
     celulares: obtenerCelulares().filter(c => c.modelo || c.precio || c.cantidad)
   };
 
@@ -508,6 +661,7 @@ async function guardarCuadre() {
     window.cerrarDesglose?.();
 
     localStorage.removeItem(CLAVE_BORRADOR);
+    limpiarFormulario();
 
   } catch (error) {
     console.error(error);
@@ -607,6 +761,67 @@ function mostrarHistorial2M(registros) {
 // DETALLE DE UN CUADRE ANTERIOR
 // =====================================================
 
+function llenarTablaDetalle(idCuerpo, lista) {
+  const cuerpo = $(idCuerpo);
+  if (!cuerpo) return;
+
+  cuerpo.replaceChildren();
+
+  (lista || []).forEach(item => {
+    const fila = document.createElement("tr");
+
+    [
+      item.modelo,
+      dinero(item.precio),
+      item.cantidad,
+      dinero(item.total)
+    ].forEach(valor => {
+      const celda = document.createElement("td");
+      celda.textContent = valor ?? "";
+      fila.appendChild(celda);
+    });
+
+    cuerpo.appendChild(fila);
+  });
+}
+function llenarTablaCaeq(texto) {
+  const cuerpo = $("filasDetalleCaeq");
+  if (!cuerpo) return;
+
+  cuerpo.replaceChildren();
+
+  const items = String(texto || "")
+    .split(" + ")
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (!items.length) {
+    const fila = document.createElement("tr");
+    const celda = document.createElement("td");
+    celda.colSpan = 2;
+    celda.textContent = "Sin equipos CAEQ registrados.";
+    fila.appendChild(celda);
+    cuerpo.appendChild(fila);
+    return;
+  }
+
+  items.forEach(item => {
+    // "REDMI S/200" -> nombre "REDMI", monto 200
+    const m = item.match(/^(.*?)\s*S\/\s*([\d.,]+)$/);
+    const nombre = m ? m[1] : item;
+    const monto = m ? dinero(Number(m[2])) : "";
+
+    const fila = document.createElement("tr");
+
+    [nombre, monto].forEach(valor => {
+      const celda = document.createElement("td");
+      celda.textContent = valor;
+      fila.appendChild(celda);
+    });
+
+    cuerpo.appendChild(fila);
+  });
+} 
 async function verDetalle2M(id) {
   try {
     const respuesta = await solicitarJSONP({ accion: "detalle", id });
@@ -630,23 +845,25 @@ async function verDetalle2M(id) {
       resumen.replaceChildren();
 
       const campos = [
-        ["Efectivo inicial", "EfectivoInicial"],
-        ["Bolsa inicial", "BolsaInicial"],
-        ["Recargas inicial", "RecargasInicial"],
-        ["Ganancia recaudo", "GananciaRecaudo"],
-        ["Ganancia recargas", "GananciaRecargas"],
-        ["Gastos HUK", "GastosHuk"],
-        ["Efectivo cierre", "EfectivoCierre"],
-        ["Bolsa cierre", "BolsaCierre"],
-        ["Recargas cierre", "RecargasCierre"],
-        ["Capital esperado", "CapitalEsperado"],
-        ["Capital real", "CapitalReal"],
-        ["Diferencia", "Diferencia"],
-        ["Total chips", "TotalChips"],
-        ["Yape chips", "YapeChips"],
-        ["Total celulares", "TotalCelulares"],
-        ["Yape celulares", "YapeCelulares"]
-      ];
+  ["Efectivo inicial", "EfectivoInicial"],
+  ["Bolsa inicial", "BolsaInicial"],
+  ["Recargas inicial", "RecargasInicial"],
+  ["Ganancia recaudo", "GananciaRecaudo"],
+  ["Ganancia recargas", "GananciaRecargas"],
+  ["Gastos HUK", "GastosHuk"],
+  ["Efectivo cierre", "EfectivoCierre"],
+  ["Bolsa cierre", "BolsaCierre"],
+  ["Recargas cierre", "RecargasCierre"],
+  ["Capital esperado", "CapitalEsperado"],
+  ["Capital real", "CapitalReal"],
+  ["Diferencia", "Diferencia"],
+  ["Total chips", "TotalChips"],
+  ["Yape chips", "YapeChips"],
+  ["Compras tienda", "ComprasChips"],
+  ["Total celulares", "TotalCelulares"],
+  ["Yape celulares", "YapeCelulares"],
+  ["Total CAEQ", "TotalCaeq"]
+];
 
       campos.forEach(([etiqueta, clave]) => {
         const bloque = document.createElement("div");
@@ -661,28 +878,8 @@ async function verDetalle2M(id) {
       });
     }
 
-    const cuerpo = $("filasDetalleHistorico");
-    if (cuerpo) {
-      cuerpo.replaceChildren();
-
-      (respuesta.celulares || []).forEach(celular => {
-        const fila = document.createElement("tr");
-
-        [
-          celular.modelo,
-          dinero(celular.precio),
-          celular.cantidad,
-          dinero(celular.total)
-        ].forEach(valor => {
-          const celda = document.createElement("td");
-          celda.textContent = valor ?? "";
-          fila.appendChild(celda);
-        });
-
-        cuerpo.appendChild(fila);
-      });
-    }
-
+    llenarTablaDetalle("filasDetalleHistorico", respuesta.celulares);
+    llenarTablaCaeq(registro?.ProductoCaeq);
     panel?.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
     console.error(error);
@@ -709,10 +906,11 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   $("fecha")?.addEventListener("change", cargarSaldosIniciales);
-  // NUEVO: pedir contraseña al tocar los saldos de ayer
+
+  // Pedir contraseña al tocar los saldos de ayer
   CAMPOS_AYER.forEach(id => $(id)?.addEventListener("click", pedirClaveParaEditar));
-  
-    $("claveAceptar")?.addEventListener("click", validarClave);
+
+  $("claveAceptar")?.addEventListener("click", validarClave);
   $("claveCancelar")?.addEventListener("click", cerrarModalClave);
   $("claveInput")?.addEventListener("keydown", e => {
     e.stopPropagation();              // evita el salto de campo con Enter
@@ -750,9 +948,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   $("agregarCelular")?.addEventListener("click", () => agregarCelular());
 
-  // ACTUALIZAR EFECTIVO CUANDO CAMBIE EL YAPE DE CELULARES
+  // ACTUALIZAR EFECTIVO CUANDO CAMBIE EL YAPE
   $("yapeCelulares")?.addEventListener("input", calcularCelulares);
   $("yapeCelulares")?.addEventListener("change", calcularCelulares);
+  $("agregarCaeq")?.addEventListener("click", () => {
+    agregarCaeq()?.querySelector(".caeq-nombre")?.focus();
+  });
 
   $("guardar")?.addEventListener("click", guardarCuadre);
 
@@ -783,6 +984,8 @@ document.addEventListener("DOMContentLoaded", () => {
     localStorage.removeItem(CLAVE_BORRADOR);
     calcular();
     calcularChips();
+    $("filasCaeq")?.replaceChildren();
+    calcularCaeq();
   });
 
   $("imprimir")?.addEventListener("click", () => window.print());
@@ -792,6 +995,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   calcular();
+  calcularCaeq();
   cargarSaldosIniciales();
 });
 
@@ -1010,3 +1214,561 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+// =====================================================
+// VISTA COMPACTA (todo en una sola pantalla)
+// =====================================================
+
+document.addEventListener("DOMContentLoaded", () => {
+  const boton = $("btnCompacto");
+  const CLAVE_VISTA = "2mTelecom_vistaCompacta";
+
+  function aplicarVista(compacta) {
+    document.body.classList.toggle("compacto", compacta);
+    if (boton) boton.textContent = compacta ? "Vista amplia" : "Vista compacta";
+    try { localStorage.setItem(CLAVE_VISTA, compacta ? "1" : "0"); } catch (e) {}
+  }
+
+  let guardada = null;
+  try { guardada = localStorage.getItem(CLAVE_VISTA); } catch (e) {}
+
+  // La primera vez arranca en vista compacta
+  aplicarVista(guardada === null ? true : guardada === "1");
+
+  boton?.addEventListener("click", () => {
+    aplicarVista(!document.body.classList.contains("compacto"));
+  });
+});
+// =====================================================
+// MODO CLARO / OSCURO
+// =====================================================
+
+document.addEventListener("DOMContentLoaded", () => {
+  const boton = $("btnTema");
+  const CLAVE_TEMA = "2mTelecom_tema";
+  const html = document.documentElement;
+
+  function aplicarTema(oscuro) {
+    html.classList.toggle("oscuro", oscuro);
+    if (boton) boton.textContent = oscuro ? "☀️" : "🌙";
+    try { localStorage.setItem(CLAVE_TEMA, oscuro ? "oscuro" : "claro"); } catch (e) {}
+  }
+
+  // Si nunca eligió, usa el tema del dispositivo
+  let guardado = null;
+  try { guardado = localStorage.getItem(CLAVE_TEMA); } catch (e) {}
+
+  const prefiereOscuro = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  aplicarTema(guardado === null ? prefiereOscuro : guardado === "oscuro");
+
+  boton?.addEventListener("click", () => {
+    aplicarTema(!html.classList.contains("oscuro"));
+  });
+
+  // Al imprimir siempre sale en claro (ahorra tinta)
+  let eraOscuro = false;
+  window.addEventListener("beforeprint", () => {
+    eraOscuro = html.classList.contains("oscuro");
+    html.classList.remove("oscuro");
+  });
+  window.addEventListener("afterprint", () => {
+    if (eraOscuro) html.classList.add("oscuro");
+  });
+});
+// =====================================================
+// DESACTIVAR AUTOCOMPLETADO DEL NAVEGADOR
+// =====================================================
+
+document.addEventListener("DOMContentLoaded", () => {
+  const apagar = campo => campo.setAttribute("autocomplete", "off");
+
+  document.querySelectorAll("input").forEach(apagar);
+
+  // También para las filas que se agregan después (celulares y CAEQ)
+  new MutationObserver(cambios => {
+    cambios.forEach(c => {
+      c.addedNodes.forEach(nodo => {
+        if (nodo.nodeType !== 1) return;
+        if (nodo.matches("input")) apagar(nodo);
+        nodo.querySelectorAll?.("input").forEach(apagar);
+      });
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+});
+// =====================================================
+// RESUMEN: FILTROS, TARJETAS, GRÁFICO Y RANKING
+// =====================================================
+
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+let rangoActivo = "mes";
+let pedidoResumen = 0;
+let graficoVentas = null;
+let datosVentasDia = [];
+
+// ---------- Fechas ----------
+
+function aISO(fecha) {
+  return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
+}
+
+function deISO(texto) {
+  const [a, m, d] = texto.split("-").map(Number);
+  return new Date(a, m - 1, d);
+}
+
+function sumarDias(fecha, n) {
+  const r = new Date(fecha);
+  r.setDate(r.getDate() + n);
+  return r;
+}
+
+function textoFecha(fecha, conAnio) {
+  return `${fecha.getDate()} ${MESES_CORTOS[fecha.getMonth()]}` + (conAnio ? " " + fecha.getFullYear() : "");
+}
+
+function textoRango(desde, hasta) {
+  if (aISO(desde) === aISO(hasta)) return textoFecha(desde, true);
+  const mismoAnio = desde.getFullYear() === hasta.getFullYear();
+  return textoFecha(desde, !mismoAnio) + " – " + textoFecha(hasta, true);
+}
+
+// Cada rango trae también el período anterior con el que se compara
+function calcularRango(tipo) {
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+
+  const y = hoy.getFullYear();
+  const m = hoy.getMonth();
+
+  if (tipo === "hoy") {
+    return { desde: hoy, hasta: hoy, antDesde: sumarDias(hoy, -1), antHasta: sumarDias(hoy, -1) };
+  }
+
+  if (tipo === "semana") {
+    const lunes = sumarDias(hoy, -((hoy.getDay() + 6) % 7));
+    return { desde: lunes, hasta: hoy, antDesde: sumarDias(lunes, -7), antHasta: sumarDias(hoy, -7) };
+  }
+
+  if (tipo === "mespasado") {
+    return {
+      desde: new Date(y, m - 1, 1),
+      hasta: new Date(y, m, 0),
+      antDesde: new Date(y, m - 2, 1),
+      antHasta: new Date(y, m - 1, 0)
+    };
+  }
+
+  // "mes": del 1 hasta hoy, contra los mismos días del mes anterior
+  const antDesde = new Date(y, m - 1, 1);
+  const ultimoDiaAnterior = new Date(y, m, 0).getDate();
+
+  return {
+    desde: new Date(y, m, 1),
+    hasta: hoy,
+    antDesde: antDesde,
+    antHasta: new Date(antDesde.getFullYear(), antDesde.getMonth(), Math.min(hoy.getDate(), ultimoDiaAnterior))
+  };
+}
+
+function obtenerRango() {
+  if (rangoActivo !== "personalizado") return calcularRango(rangoActivo);
+
+  const desde = $("rsDesde")?.value;
+  const hasta = $("rsHasta")?.value;
+
+  if (!desde || !hasta) {
+    avisoResumen("Elige las fechas Desde y Hasta.", true);
+    return null;
+  }
+
+  if (desde > hasta) {
+    avisoResumen("La fecha Desde no puede ser posterior a Hasta.", true);
+    return null;
+  }
+
+  const d = deISO(desde);
+  const h = deISO(hasta);
+  const dias = Math.round((h - d) / 86400000) + 1;
+
+  return { desde: d, hasta: h, antDesde: sumarDias(d, -dias), antHasta: sumarDias(d, -1) };
+}
+
+// ---------- Utilidades ----------
+
+function avisoResumen(texto, esError) {
+  const el = $("rsMensaje");
+  if (!el) return;
+  el.textContent = texto;
+  el.classList.toggle("error", !!esError);
+}
+
+function colorCss(nombre, defecto) {
+  const valor = getComputedStyle(document.documentElement).getPropertyValue(nombre).trim();
+  return valor || defecto;
+}
+
+function conAlfa(hex, alfa) {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return hex;
+  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${alfa})`;
+}
+
+function ponerVariacion(id, actual, anterior) {
+  const el = $(id);
+  if (!el) return;
+
+  if (typeof anterior !== "number" || !(anterior > 0)) {
+    el.hidden = true;
+    return;
+  }
+
+  const pct = Math.round(((actual - anterior) / anterior) * 100);
+
+  el.hidden = false;
+  el.className = "rs-pildora " + (pct > 0 ? "sube" : pct < 0 ? "baja" : "igual");
+  el.textContent = (pct > 0 ? "↑ " : pct < 0 ? "↓ " : "= ") + Math.abs(pct) + "%";
+}
+
+function llenarTablaResumen(idCuerpo, filas, columnas, textoVacio) {
+  const cuerpo = $(idCuerpo);
+  if (!cuerpo) return;
+
+  cuerpo.replaceChildren();
+
+  if (!filas.length) {
+    const fila = document.createElement("tr");
+    const celda = document.createElement("td");
+    celda.colSpan = columnas;
+    celda.textContent = textoVacio;
+    fila.appendChild(celda);
+    cuerpo.appendChild(fila);
+    return;
+  }
+
+  filas.forEach(valores => {
+    const fila = document.createElement("tr");
+
+    valores.forEach(valor => {
+      const celda = document.createElement("td");
+      celda.textContent = valor;
+      fila.appendChild(celda);
+    });
+
+    cuerpo.appendChild(fila);
+  });
+}
+
+// ---------- Datos ----------
+
+async function pedirPeriodo(desde, hasta) {
+  const [g, c] = await Promise.all([
+    solicitarJSONP({ accion: "resumenGeneral", desde, hasta }),
+    solicitarJSONP({ accion: "resumenCelulares", desde, hasta })
+  ]);
+
+  if (!g || g.ok !== true) throw new Error(g?.mensaje || "No se pudo obtener el resumen general.");
+  if (!c || c.ok !== true) throw new Error(c?.mensaje || "No se pudo obtener el resumen de celulares.");
+
+  return { g, c };
+}
+
+function detallePorDia(g, c) {
+  const mapa = {};
+  const fila = f => (mapa[f] = mapa[f] || { fecha: f, cel: 0, chips: 0, caeq: 0, huk: 0, gastos: 0 });
+
+  (g.dias || []).forEach(d => {
+    const x = fila(d.fecha);
+    x.chips += d.totalChips;
+    x.caeq += d.totalCaeq;
+    x.huk += d.gananciaHuk;
+    x.gastos += d.gastos;
+  });
+
+  (c.dias || []).forEach(d => {
+    fila(d.fecha).cel += d.total;
+  });
+
+  return Object.values(mapa).sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
+async function cargarResumen() {
+  const rango = obtenerRango();
+  if (!rango) return;
+
+  const turno = ++pedidoResumen;
+
+  avisoResumen("Calculando resumen...", false);
+  mostrar("rsRango", textoRango(rango.desde, rango.hasta));
+  mostrar("rsComparacion", "Comparado con: " + textoRango(rango.antDesde, rango.antHasta));
+
+  try {
+    const [actual, anterior] = await Promise.all([
+      pedirPeriodo(aISO(rango.desde), aISO(rango.hasta)),
+      pedirPeriodo(aISO(rango.antDesde), aISO(rango.antHasta)).catch(() => null)
+    ]);
+
+    if (turno !== pedidoResumen) return;   // llegó tarde: ya hay otra consulta
+
+    pintarResumen(actual, anterior);
+    avisoResumen("", false);
+  } catch (error) {
+    if (turno !== pedidoResumen) return;
+    console.error(error);
+    avisoResumen("Error: " + error.message, true);
+  }
+}
+
+// ---------- Pantalla ----------
+
+function pintarResumen(actual, anterior) {
+  const t = actual.g.totales;
+  const c = actual.c;
+  const tp = anterior ? anterior.g.totales : null;
+  const cp = anterior ? anterior.c : null;
+
+  mostrar("rsNeta", dinero(t.gananciaNeta));
+  mostrar("rsRecaudo", dinero(t.gananciaRecaudo));
+  mostrar("rsRecargas", dinero(t.gananciaRecargas));
+  mostrar("rsGastos", dinero(t.gastosHuk));
+
+  mostrar("rsCelCant", String(c.totalEquipos));
+  mostrar("rsCelMonto", dinero(c.totalVentas));
+  mostrar("rsChipCant", String(t.cantidadChips));
+  mostrar("rsChipMonto", dinero(t.totalChips));
+  mostrar("rsCaeqCant", String(t.equiposCaeq));
+  mostrar("rsCaeqMonto", dinero(t.totalCaeq));
+
+  ponerVariacion("rsNetaVar", t.gananciaNeta, tp?.gananciaNeta);
+  ponerVariacion("rsCelVar", c.totalVentas, cp?.totalVentas);
+  ponerVariacion("rsChipVar", t.totalChips, tp?.totalChips);
+  ponerVariacion("rsCaeqVar", t.totalCaeq, tp?.totalCaeq);
+
+  const dias = detallePorDia(actual.g, c);
+
+  datosVentasDia = dias
+    .slice()
+    .reverse()
+    .map(d => ({ fecha: d.fecha, total: Math.round((d.cel + d.chips + d.caeq) * 100) / 100 }));
+
+  dibujarGrafico();
+  dibujarRanking(c.modelos || []);
+
+  llenarTablaResumen(
+    "rsFilasDias",
+    dias.map(d => [d.fecha, dinero(d.cel), dinero(d.chips), dinero(d.caeq), dinero(d.huk), dinero(d.gastos)]),
+    6,
+    "No hay cuadres en este período."
+  );
+
+  llenarTablaResumen(
+    "rsFilasCaeq",
+    (actual.g.caeq || []).map(e => [e.equipo, e.cantidad, dinero(e.total)]),
+    3,
+    "No hay equipos CAEQ en este período."
+  );
+}
+
+function dibujarGrafico() {
+  const lienzo = $("graficoVentasDia");
+  const vacio = $("graficoVacio");
+  if (!lienzo || !vacio) return;
+
+  if (graficoVentas) {
+    graficoVentas.destroy();
+    graficoVentas = null;
+  }
+
+  const hayLibreria = typeof Chart !== "undefined";
+
+  if (!datosVentasDia.length || !hayLibreria) {
+    lienzo.hidden = true;
+    vacio.hidden = false;
+    vacio.textContent = hayLibreria
+      ? "No hay ventas en este período."
+      : "No se pudo cargar la librería de gráficos.";
+    return;
+  }
+
+  lienzo.hidden = false;
+  vacio.hidden = true;
+
+  const base = colorCss("--mov", "#1f6aa5");
+  const tinta = colorCss("--texto-suave", "#66798a");
+  const rejilla = colorCss("--borde", "#d9e1e8");
+  const maximo = Math.max(...datosVentasDia.map(d => d.total));
+  const variosMeses =
+    datosVentasDia[0].fecha.slice(0, 7) !== datosVentasDia[datosVentasDia.length - 1].fecha.slice(0, 7);
+
+  graficoVentas = new Chart(lienzo, {
+    type: "bar",
+    data: {
+      labels: datosVentasDia.map(d =>
+        variosMeses ? d.fecha.slice(8) + "/" + d.fecha.slice(5, 7) : String(Number(d.fecha.slice(8)))
+      ),
+      datasets: [{
+        data: datosVentasDia.map(d => d.total),
+        backgroundColor: datosVentasDia.map(d => (d.total === maximo ? base : conAlfa(base, 0.35))),
+        borderRadius: 6,
+        maxBarThickness: 24
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            title: items => textoFecha(deISO(datosVentasDia[items[0].dataIndex].fecha), true),
+            label: item => dinero(item.parsed.y)
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { color: tinta, font: { size: 11 } }, grid: { display: false }, border: { display: false } },
+        y: {
+          beginAtZero: true,
+          ticks: { color: tinta, font: { size: 11 }, maxTicksLimit: 4, callback: v => "S/ " + v },
+          grid: { color: rejilla },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+function dibujarRanking(modelos) {
+  const cont = $("rsRanking");
+  if (!cont) return;
+
+  cont.replaceChildren();
+
+  if (!modelos.length) {
+    const p = document.createElement("p");
+    p.className = "rs-vacio";
+    p.textContent = "No hay celulares vendidos en este período.";
+    cont.appendChild(p);
+    return;
+  }
+
+  const max = Math.max(...modelos.map(m => m.cantidad)) || 1;
+
+  modelos.slice(0, 8).forEach((m, i) => {
+    const item = document.createElement("div");
+
+    const cab = document.createElement("div");
+    cab.className = "rs-rank-cab";
+
+    const nombre = document.createElement("span");
+    const pos = document.createElement("small");
+    pos.textContent = String(i + 1);
+    nombre.append(pos, m.modelo);
+
+    const valor = document.createElement("span");
+    const cant = document.createElement("strong");
+    cant.textContent = String(m.cantidad);
+    const monto = document.createElement("small");
+    monto.textContent = " · " + dinero(m.total);
+    valor.append(cant, monto);
+
+    cab.append(nombre, valor);
+
+    const pista = document.createElement("div");
+    pista.className = "rs-barra";
+    const relleno = document.createElement("div");
+    relleno.style.width = Math.max(4, Math.round((m.cantidad / max) * 100)) + "%";
+    pista.appendChild(relleno);
+
+    item.append(cab, pista);
+    cont.appendChild(item);
+  });
+}
+
+// ---------- Botones ----------
+
+function marcarFiltro(tipo) {
+  rangoActivo = tipo;
+
+  document.querySelectorAll("#rsFiltros .rs-chip").forEach(boton => {
+    boton.classList.toggle("activo", boton.dataset.rango === tipo);
+  });
+
+  $("rsPersonalizado").hidden = tipo !== "personalizado";
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("btnResumen")?.addEventListener("click", () => cambiarVista("resumen"));
+
+  document.querySelectorAll("#rsFiltros .rs-chip").forEach(boton => {
+    boton.addEventListener("click", () => {
+      const tipo = boton.dataset.rango;
+      marcarFiltro(tipo);
+
+      // Al abrir "Personalizado", los campos arrancan con el mes actual
+      if (tipo === "personalizado" && (!$("rsDesde").value || !$("rsHasta").value)) {
+        const r = calcularRango("mes");
+        poner("rsDesde", aISO(r.desde));
+        poner("rsHasta", aISO(r.hasta));
+      }
+
+      cargarResumen();
+    });
+  });
+
+  $("rsVer")?.addEventListener("click", cargarResumen);
+
+  // Si cambias claro/oscuro, el gráfico se vuelve a pintar con los colores nuevos
+  $("btnTema")?.addEventListener("click", () => setTimeout(dibujarGrafico, 60));
+
+  marcarFiltro("mes");
+});
+// =====================================================
+// VENTANA SIMPLE DE CONTRASEÑA DEL RESUMEN
+// =====================================================
+
+function pedirClaveResumen() {
+  const dialogo = document.createElement("dialog");
+  dialogo.style.cssText =
+    "border:0;border-radius:14px;padding:22px;width:300px;box-shadow:0 20px 60px rgba(0,0,0,.3);";
+
+  dialogo.innerHTML = `
+    <p style="margin:0 0 10px;font-weight:700;">Contraseña del resumen</p>
+    <input type="text" autocomplete="off" spellcheck="false"
+      style="width:100%;max-width:none;min-height:42px;text-align:center;font-size:20px;letter-spacing:5px;-webkit-text-security:disc;">
+    <small style="display:block;min-height:18px;margin:6px 0;color:#b8433d;font-weight:700;"></small>
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="button light" style="flex:1">Cancelar</button>
+      <button type="button" class="button primary" style="flex:1">Entrar</button>
+    </div>
+  `;
+
+  const input = dialogo.querySelector("input");
+  const error = dialogo.querySelector("small");
+  const [cancelar, entrar] = dialogo.querySelectorAll("button");
+
+  const validar = () => {
+    if (input.value === CLAVE_RESUMEN) {
+      resumenDesbloqueado = true;
+      dialogo.close();
+      cambiarVista("resumen");
+    } else {
+      error.textContent = "Contraseña incorrecta";
+      input.select();
+    }
+  };
+
+  entrar.addEventListener("click", validar);
+  cancelar.addEventListener("click", () => dialogo.close());
+
+  input.addEventListener("keydown", e => {
+    e.stopPropagation();              // evita el salto de campo con Enter
+    if (e.key === "Enter") validar();
+  });
+
+  dialogo.addEventListener("close", () => dialogo.remove());
+
+  document.body.appendChild(dialogo);
+  dialogo.showModal();
+  input.focus();
+}
