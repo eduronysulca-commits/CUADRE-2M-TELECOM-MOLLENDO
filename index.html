@@ -1,12 +1,19 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
+  <script>
+  try {
+    if (localStorage.getItem("2mTelecom_tema") === "oscuro") {
+      document.documentElement.classList.add("oscuro");
+    }
+  } catch (e) {}
+</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cuadre Diario | 2M TELECOM</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="script.js" defer></script>
+   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+   <script src="script.js" defer></script>
 </head>
 <body>
   <main class="app">
@@ -16,9 +23,14 @@
         <p class="eyebrow">2M TELECOM MOLLENDO</p>
         <h1>Cuadre diario</h1>
       </div>
-      <label class="date-field">Fecha
-        <input type="date" id="fecha">
-      </label>
+      <div class="topbar-acciones">
+        <div class="topbar-acciones">
+  <button type="button" class="button light" id="btnTema">🌙 Modo oscuro</button>
+        <button type="button" class="button light" id="btnCompacto">Vista compacta</button>
+        <label class="date-field">Fecha
+          <input type="date" id="fecha">
+        </label>
+      </div>
     </header>
 
     <nav class="menu-vistas">
@@ -38,6 +50,13 @@
         <span class="indicador-vista"></span>
       </button>
 
+      <button type="button" id="btnResumen" class="item-vista">
+        <span class="icono-vista">▤</span>
+        <span class="texto-vista">
+          <strong>Resumen</strong>
+        </span>
+        <span class="indicador-vista"></span>
+      </button>
       <p class="descripcion-vistas">
         Ejemplo de cómo quedaría la navegación.
       </p>
@@ -51,7 +70,8 @@
 
       <section class="sections">
 
-        <article class="panel">
+        <div class="col col-1">
+<article class="panel panel-huk">
           <h2 class="heading green">CAJA HUK</h2>
 
           <div class="form-grid">
@@ -139,8 +159,10 @@
             INGRESA LOS DATOS DE CAJA
           </div>
         </article>
+        </div>
 
-        <article class="panel">
+        <div class="col col-2">
+<article class="panel panel-chips">
           <h2 class="heading blue">CHIPS</h2>
 
           <div class="form-grid">
@@ -167,22 +189,104 @@
             </label>
 
             <label class="compra-fila">Compras tienda (S/)
-            <input id="productoCompras" type="text" placeholder="Producto">
-            <input id="comprasChips" type="number" min="0" step="0.01" value="0">
+              <input id="productoCompras" type="text" placeholder="Producto">
+              <input id="comprasChips" type="number" min="0" step="0.01" value="0">
             </label>
+
+            <div id="filasCaeq" class="caeq-filas"></div>
+
+            <button type="button" class="button light add-button" id="agregarCaeq">
+              + Agregar CAEQ
+            </button>
+          </div>
 
           <div class="result-list">
             <div><span>Cantidad total</span><strong id="cantidadChips">0</strong></div>
             <div><span>Total chips</span><strong id="resTotalChips">S/ 0.00</strong></div>
             <div><span>Yape chips</span><strong id="resYapeChips">S/ 0.00</strong></div>
             <div><span>(−) Compras</span><strong id="resComprasChips">S/ 0.00</strong></div>
-            <div class="result-total"><span>Efectivo esperado</span><strong id="efectivoChips">S/ 0.00</strong></div>
+            <div class="result-total"><span>Efectivo esperado chips</span><strong id="efectivoChips">S/ 0.00</strong></div>
           </div>
 
           <div class="status" id="estadoChips">INGRESA LOS DATOS DE CHIPS</div>
         </article>
 
-        <article class="panel">
+<article class="panel desglose-efectivo" style="position:relative;">
+          <h2 class="heading blue">DESGLOSE DE EFECTIVO</h2>
+          <button type="button" class="button light" id="btnToggleDesglose"
+                  style="position:absolute; top:10px; right:12px;">Ocultar</button>
+
+          <div class="desglose-filas">
+            <div class="desglose-fila">
+              <label for="billete100">Billete S/ 100</label>
+              <input id="billete100" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="100">
+              <strong id="subtotal100">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="billete50">Billete S/ 50</label>
+              <input id="billete50" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="50">
+              <strong id="subtotal50">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="billete20">Billete S/ 20</label>
+              <input id="billete20" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="20">
+              <strong id="subtotal20">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="billete10">Billete S/ 10</label>
+              <input id="billete10" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="10">
+              <strong id="subtotal10">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda5">Moneda S/ 5.00</label>
+              <input id="moneda5" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="5">
+              <strong id="subtotal5">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda2">Moneda S/ 2.00</label>
+              <input id="moneda2" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="2">
+              <strong id="subtotal2">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda1">Moneda S/ 1.00</label>
+              <input id="moneda1" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="1">
+              <strong id="subtotal1">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda050">Moneda S/ 0.50</label>
+              <input id="moneda050" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.50">
+              <strong id="subtotal050">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda020">Moneda S/ 0.20</label>
+              <input id="moneda020" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.20">
+              <strong id="subtotal020">S/ 0.00</strong>
+            </div>
+
+            <div class="desglose-fila">
+              <label for="moneda010">Moneda S/ 0.10</label>
+              <input id="moneda010" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.10">
+              <strong id="subtotal010">S/ 0.00</strong>
+            </div>
+          </div>
+
+          <div class="desglose-total">
+            <span>TOTAL CONTADO</span>
+            <strong id="totalEfectivoContado">S/ 0.00</strong>
+          </div>
+        </article>
+        </div>
+
+        <div class="col col-3">
+<article class="panel panel-celulares">
           <h2 class="heading green">CELULARES</h2>
 
           <div class="table-wrap">
@@ -216,81 +320,10 @@
 
           <div class="status" id="estadoCelulares">AGREGA LOS CELULARES DEL DÍA</div>
         </article>
+        </div>
 
-        <!-- DESGLOSE DE EFECTIVO -->
+      </section>
 
-<article class="panel desglose-efectivo" style="position:relative;">
-  <h2 class="heading blue">DESGLOSE DE EFECTIVO</h2>
-  <button type="button" class="button light" id="btnToggleDesglose"
-          style="position:absolute; top:10px; right:12px;">Ocultar</button>
-
-  <div class="desglose-filas">
-    <div class="desglose-fila">
-      <label for="billete100">Billete S/ 100</label>
-      <input id="billete100" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="100">
-      <strong id="subtotal100">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="billete50">Billete S/ 50</label>
-      <input id="billete50" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="50">
-      <strong id="subtotal50">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="billete20">Billete S/ 20</label>
-      <input id="billete20" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="20">
-      <strong id="subtotal20">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="billete10">Billete S/ 10</label>
-      <input id="billete10" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="10">
-      <strong id="subtotal10">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda5">Moneda S/ 5.00</label>
-      <input id="moneda5" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="5">
-      <strong id="subtotal5">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda2">Moneda S/ 2.00</label>
-      <input id="moneda2" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="2">
-      <strong id="subtotal2">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda1">Moneda S/ 1.00</label>
-      <input id="moneda1" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="1">
-      <strong id="subtotal1">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda050">Moneda S/ 0.50</label>
-      <input id="moneda050" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.50">
-      <strong id="subtotal050">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda020">Moneda S/ 0.20</label>
-      <input id="moneda020" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.20">
-      <strong id="subtotal020">S/ 0.00</strong>
-    </div>
-
-    <div class="desglose-fila">
-      <label for="moneda010">Moneda S/ 0.10</label>
-      <input id="moneda010" class="cantidad-efectivo" type="number" min="0" step="1" value="0" data-valor="0.10">
-      <strong id="subtotal010">S/ 0.00</strong>
-    </div>
-  </div>
-
-  <div class="desglose-total">
-    <span>TOTAL CONTADO</span>
-    <strong id="totalEfectivoContado">S/ 0.00</strong>
-  </div>
-</article>
       <!-- RESUMEN DEL CUADRE -->
 
       <section class="summary">
@@ -301,6 +334,7 @@
           <div class="summary-card"><span>Diferencia HUK</span><strong id="resDiferencia">S/ 0.00</strong></div>
           <div class="summary-card"><span>Efectivo esperado chips</span><strong id="resEfectivoChips">S/ 0.00</strong></div>
           <div class="summary-card"><span>Efectivo esperado celulares</span><strong id="resEfectivoCelulares">S/ 0.00</strong></div>
+          <div class="summary-card"><span>Equipos CAEQ</span><strong id="resEfectivoCaeq">S/ 0.00</strong></div>
         </div>
       </section>
 
@@ -401,7 +435,19 @@
               <tbody id="filasDetalleHistorico"></tbody>
             </table>
           </div>
+          <h4>CAEQ registrados</h4>
 
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Equipo</th>
+        <th>Monto</th>
+      </tr>
+    </thead>
+    <tbody id="filasDetalleCaeq"></tbody>
+  </table>
+</div>
           <button type="button" class="button light" id="cerrarDetalleHistorico">
             Cerrar detalle
           </button>
@@ -410,8 +456,150 @@
 
     </div>
     <!-- FIN VISTA HISTORIAL -->
+         <!-- ================================== -->
+    <!-- VISTA: RESUMEN -->
+    <!-- ================================== -->
 
+    <div id="vistaResumen" hidden>
+      <section class="rs">
 
+        <div class="rs-cabecera">
+          <div class="rs-titulo">
+            <span class="rs-icono">▤</span>
+            <div>
+              <h2>Resumen</h2>
+              <p id="rsRango">—</p>
+            </div>
+          </div>
+
+          <div class="rs-filtros" id="rsFiltros">
+            <button type="button" class="rs-chip" data-rango="hoy">Hoy</button>
+            <button type="button" class="rs-chip" data-rango="semana">Esta semana</button>
+            <button type="button" class="rs-chip activo" data-rango="mes">Este mes</button>
+            <button type="button" class="rs-chip" data-rango="mespasado">Mes pasado</button>
+            <button type="button" class="rs-chip" data-rango="personalizado">Personalizado</button>
+          </div>
+        </div>
+
+        <div class="rs-personalizado" id="rsPersonalizado" hidden>
+          <label>Desde
+            <input type="date" id="rsDesde">
+          </label>
+          <label>Hasta
+            <input type="date" id="rsHasta">
+          </label>
+          <button type="button" class="button primary" id="rsVer">Ver resumen</button>
+        </div>
+
+        <p class="rs-comparacion" id="rsComparacion"></p>
+        <p class="rs-mensaje" id="rsMensaje" role="status"></p>
+
+        <div class="rs-hero">
+          <div class="rs-hero-top">
+            <div>
+              <span class="rs-etiqueta">GANANCIA NETA HUK</span>
+              <strong id="rsNeta">S/ 0.00</strong>
+            </div>
+            <span class="rs-pildora" id="rsNetaVar" hidden></span>
+          </div>
+
+          <div class="rs-hero-detalle">
+            <div><span>Recaudo</span><strong id="rsRecaudo">S/ 0.00</strong></div>
+            <div><span>Recargas</span><strong id="rsRecargas">S/ 0.00</strong></div>
+            <div><span>Gastos</span><strong id="rsGastos">S/ 0.00</strong></div>
+          </div>
+        </div>
+
+        <div class="rs-tarjetas">
+          <article class="rs-tarjeta">
+            <div class="rs-tarjeta-cab">
+              <span class="rs-ico rs-ico-azul">📱</span>
+              <span class="rs-nombre">Celulares</span>
+              <span class="rs-pildora" id="rsCelVar" hidden></span>
+            </div>
+            <p class="rs-cantidad"><strong id="rsCelCant">0</strong> <small>equipos</small></p>
+            <p class="rs-monto" id="rsCelMonto">S/ 0.00</p>
+          </article>
+
+          <article class="rs-tarjeta">
+            <div class="rs-tarjeta-cab">
+              <span class="rs-ico rs-ico-verde">📶</span>
+              <span class="rs-nombre">Chips</span>
+              <span class="rs-pildora" id="rsChipVar" hidden></span>
+            </div>
+            <p class="rs-cantidad"><strong id="rsChipCant">0</strong> <small>chips</small></p>
+            <p class="rs-monto" id="rsChipMonto">S/ 0.00</p>
+          </article>
+
+          <article class="rs-tarjeta">
+            <div class="rs-tarjeta-cab">
+              <span class="rs-ico rs-ico-naranja">📦</span>
+              <span class="rs-nombre">CAEQ</span>
+              <span class="rs-pildora" id="rsCaeqVar" hidden></span>
+            </div>
+            <p class="rs-cantidad"><strong id="rsCaeqCant">0</strong> <small>equipos</small></p>
+            <p class="rs-monto" id="rsCaeqMonto">S/ 0.00</p>
+          </article>
+        </div>
+
+        <div class="rs-paneles">
+          <article class="rs-panel">
+            <h3>Ventas por día</h3>
+            <p class="rs-sub">Celulares, chips y CAEQ juntos. El día más fuerte va resaltado.</p>
+            <div class="rs-grafico">
+              <canvas id="graficoVentasDia" role="img" aria-label="Columnas con las ventas por día del período elegido"></canvas>
+              <p class="rs-vacio" id="graficoVacio" hidden>No hay ventas en este período.</p>
+            </div>
+          </article>
+
+          <article class="rs-panel">
+            <h3>Celulares más vendidos</h3>
+            <p class="rs-sub">Unidades y monto por modelo</p>
+            <div id="rsRanking"></div>
+          </article>
+        </div>
+
+        <details class="rs-detalle">
+          <summary>Ver detalle exacto</summary>
+
+          <div class="rs-tablas">
+            <div>
+              <h4>Por día</h4>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Celulares</th>
+                      <th>Chips</th>
+                      <th>CAEQ</th>
+                      <th>Ganancia HUK</th>
+                      <th>Gastos</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rsFilasDias"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <h4>CAEQ por equipo</h4>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Equipo</th><th>Cant.</th><th>Total</th></tr>
+                  </thead>
+                  <tbody id="rsFilasCaeq"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </details>
+
+      </section>
+    </div>
+    <!-- FIN VISTA RESUMEN -->
+   
     <!-- ================================== -->
     <!-- MODAL DE GUARDADO -->
     <!-- ================================== -->
@@ -438,21 +626,16 @@
         <h2>Guardando cuadre...</h2>
       </div>
     </div>
-<!-- MODAL DE CARGA -->
 
-    <div id="modalCargando" class="modal-guardado">
-      <div class="modal-contenido">
-        <div class="spinner-guardado"></div>
-        <h2>Guardando cuadre...</h2>
-      </div>
-    </div>
-        <!-- MODAL DE CONTRASEÑA -->
+    <!-- MODAL DE CONTRASEÑA -->
     <div id="modalClave" class="modal-clave" hidden>
       <div class="modal-caja" id="modalCaja">
         <div class="modal-icono">🔒</div>
         <h3>Saldos del cuadre de ayer</h3>
         <p>Ingresa la contraseña para poder editarlos.</p>
-        <input type="password" id="claveInput" placeholder="••••••" autocomplete="off">
+        <input type="text" id="claveInput" placeholder="••••••" autocomplete="off"
+       autocapitalize="off" autocorrect="off" spellcheck="false"
+       data-lpignore="true" data-1p-ignore>
         <small id="claveError"></small>
         <div class="modal-botones">
           <button type="button" id="claveCancelar">Cancelar</button>
@@ -464,3 +647,16 @@
   </main>
 </body>
 </html>
+<!-- MODAL DE FECHA DUPLICADA -->
+<div id="modalDuplicado" class="modal-clave" hidden>
+  <div class="modal-caja">
+    <div class="modal-icono">⚠️</div>
+    <h3>Ya existe un cuadre de esta fecha</h3>
+    <p id="textoDuplicado"></p>
+    <div class="modal-botones apilado">
+      <button type="button" id="dupReemplazar">Reemplazar el anterior</button>
+      <button type="button" id="dupGuardar">Guardar como nuevo</button>
+      <button type="button" id="dupCancelar">Cancelar</button>
+    </div>
+  </div>
+</div>
