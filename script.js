@@ -657,11 +657,11 @@ async function enviarCuadre(reemplazar = false) {
     // Mostrar mensaje de guardado
     mostrarCuadreGuardado();
 
-    // Cerrar el desglose si está abierto
+        // Cerrar el desglose si está abierto
     window.cerrarDesglose?.();
 
-    localStorage.removeItem(CLAVE_BORRADOR);
-    limpiarFormulario();
+    // Los datos se quedan en pantalla y también guardados en el navegador
+    guardarBorrador();
 
   } catch (error) {
     console.error(error);
